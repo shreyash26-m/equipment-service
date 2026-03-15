@@ -1,4 +1,5 @@
 import os
+import ssl
 import re
 import requests
 import tempfile
@@ -34,14 +35,16 @@ if database_url.startswith("postgres://"):
 elif database_url.startswith("postgresql://") and "+pg8000" not in database_url:
     database_url = database_url.replace("postgresql://", "postgresql+pg8000://", 1)
 
-# Ensure SSL for Supabase (required for remote connections)
-if "pg8000" in database_url and "sslmode" not in database_url:
-    sep = "&" if "?" in database_url else "?"
-    database_url += f"{sep}sslmode=require"
+# Strip sslmode query param — pg8000 doesn't support it (uses ssl_context instead)
+from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
+parsed_url = urlparse(database_url)
+qs = parse_qs(parsed_url.query)
+qs.pop("sslmode", None)
+clean_query = urlencode(qs, doseq=True)
+database_url = urlunparse(parsed_url._replace(query=clean_query))
 
 # Debug: Print masked connection info to Vercel logs
 try:
-    from urllib.parse import urlparse
     parsed = urlparse(database_url)
     print(f"[DB Debug] Connecting to Host: {parsed.hostname}")
     print(f"[DB Debug] User: {parsed.username}")
@@ -53,11 +56,14 @@ except Exception as e:
 app.config["SQLALCHEMY_DATABASE_URI"] = database_url
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
-# Database engine options for better connection handling in serverless
-app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
-    "pool_pre_ping": True,
-    "pool_recycle": 3600,
-}
+# Database engine options for serverless:
+#   - NullPool: don't keep connections open between requests (serverless has no persistent process)
+#   - connect_args ssl_context: pg8000 needs ssl_context for SSL, NOT sslmode query param
+from sqlalchemy.pool import NullPool
+engine_options = {"poolclass": NullPool}
+if "pg8000" in database_url:
+    engine_options["connect_args"] = {"ssl_context": ssl.create_default_context()}
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = engine_options
 
 ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "nitish")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "boss")

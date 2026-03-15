@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Add Member - Leisure Finder Portal{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Add Member</h1>
+        <p class="page-sub">Fill in all required fields. Timetable is automatically loaded from the Excel Drive link.</p>
+    </div>
+    <a href="{{ url_for('members') }}" class="btn btn-outline">← Back</a>
+</div>
+
+<div class="form-card glass-card">
+    <form method="POST" class="member-form" id="addMemberForm"
+        action="{{ url_for('add_member') }}">
+        <div class="form-row">
+            <div class="form-group">
+                <label for="name">Full Name <span class="req">*</span></label>
+                <input type="text" id="name" name="name" placeholder="e.g. Virat Kohli" required />
+            </div>
+            <div class="form-group">
+                <label for="reg_no">Registration Number <span class="req">*</span></label>
+                <input type="text" id="reg_no" name="reg_no" placeholder="e.g. 202300xxxx" required />
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="email">Email <span class="req">*</span></label>
+                <input type="email" id="email" name="email" placeholder="xyz@gitam.in or xyz@student.gitam.edu"
+                    pattern="[a-zA-Z0-9._%+\-]+@(gitam\.in|student\.gitam\.edu)"
+                    title="Email must be @gitam.in or @student.gitam.edu" required />
+                <small class="field-hint">@gitam.in &nbsp;or&nbsp; @student.gitam.edu only</small>
+            </div>
+            <div class="form-group">
+                <label for="phone">Phone Number <span class="req">*</span></label>
+                <input type="tel" id="phone" name="phone" placeholder="10-digit number e.g. 9876543210"
+                    pattern="[0-9]{10}" maxlength="10" title="Enter exactly 10 digits, no spaces" required />
+                <small class="field-hint">10 digits, no spaces or country code</small>
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="domain">Domain <span class="req">*</span></label>
+                <select id="domain" name="domain" required>
+                    <option value="" disabled selected>Select a domain</option>
+                    {% for d in domains %}
+                    <option value="{{ d }}">{{ d }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="position">Position <span class="req">*</span></label>
+                <select id="position" name="position" required>
+                    <option value="" disabled selected>Select a position</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="submitBtn">
+                <span id="submitText">Add Member</span>
+                <span id="submitLoader" style="display:none;">Adding…</span>
+            </button>
+            <a href="{{ url_for('members') }}" class="btn btn-ghost">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Allow only digits in phone field, block spaces
+    document.getElementById('phone').addEventListener('input', function () {
+        this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10);
+    });
+
+    // Client-side email domain check before submit
+    document.getElementById('addMemberForm').addEventListener('submit', function (e) {
+        const email = document.getElementById('email').value.trim();
+        const emailOk = /^[^@]+@(gitam\.in|student\.gitam\.edu)$/.test(email);
+        if (!emailOk) {
+            e.preventDefault();
+            document.getElementById('email').setCustomValidity('Use @gitam.in or @student.gitam.edu only');
+            document.getElementById('email').reportValidity();
+            return;
+        }
+        document.getElementById('email').setCustomValidity('');
+
+        const phone = document.getElementById('phone').value.trim();
+        if (!/^[0-9]{10}$/.test(phone)) {
+            e.preventDefault();
+            document.getElementById('phone').setCustomValidity('Enter exactly 10 digits');
+            document.getElementById('phone').reportValidity();
+            return;
+        }
+        document.getElementById('phone').setCustomValidity('');
+
+        document.getElementById('submitText').style.display = 'none';
+        document.getElementById('submitLoader').style.display = 'inline';
+        document.getElementById('submitBtn').disabled = true;
+    });
+
+    // ── Dynamic position options based on domain ──
+    const POSITIONS = {
+        default: ['Lead', 'Member'],
+        EB: ['President', 'Vice-President', 'Technical Head', 'Creative Head', 'Secretary', 'Head of Operations']
+    };
+    const domainSel = document.getElementById('domain');
+    const positionSel = document.getElementById('position');
+    const savedPos = "{{ request.form.get('position', '') }}";
+
+    function updatePositions() {
+        const opts = domainSel.value === 'EB' ? POSITIONS.EB : POSITIONS.default;
+        positionSel.innerHTML = '<option value="" disabled>Select a position</option>';
+        opts.forEach(p => {
+            const o = document.createElement('option');
+            o.value = p; o.textContent = p;
+            if (p === savedPos) o.selected = true;
+            positionSel.appendChild(o);
+        });
+    }
+    domainSel.addEventListener('change', updatePositions);
+    if (domainSel.value) updatePositions();
+</script>
+{% endblock %}

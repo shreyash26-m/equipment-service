@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Members - Leisure Finder Portal{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Members</h1>
+        <p class="page-sub">All registered team members.</p>
+    </div>
+    <div style="display:flex;gap:.75rem;">
+        <a href="https://drive.google.com/drive/folders/1ptwgjydR3C6N-EO1Ja7pba4_FlXQm_qV?usp=drive_link" target="_blank" class="btn btn-outline" title="Upload timetable images here">🖼 Upload Timetables</a>
+        <a href="{{ url_for('download_excel') }}" class="btn btn-outline" title="Download members.xlsx">📥 Download Excel</a>
+    </div>
+</div>
+
+{% if members %}
+<div class="member-grid">
+    {% for m in members %}
+    <div class="member-card glass-card">
+        <div class="member-avatar">{{ m.name[0].upper() }}</div>
+        <div class="member-info">
+            <h3 class="member-name">{{ m.name }}</h3>
+            <span class="member-reg">{{ m.reg_no }}</span>
+            <div class="member-tags">
+                <span class="tag tag-domain">{{ m.domain }}</span>
+                <span class="tag tag-pos">{{ m.position }}</span>
+            </div>
+            <div class="member-contacts">
+                <span>✉ {{ m.email }}</span>
+                <span>📞 {{ m.phone }}</span>
+            </div>
+        </div>
+        <div class="member-actions">
+            <a href="{{ url_for('edit_member', member_id=m.id) }}" class="btn btn-sm btn-primary">✎ Edit Details</a>
+            <a href="{{ url_for('member_timetable', member_id=m.id) }}" class="btn btn-sm btn-outline">Edit Timetable</a>
+            <form method="POST" action="{{ url_for('delete_member', member_id=m.id) }}"
+                onsubmit="return confirm('Delete {{ m.name }}?')">
+                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state glass-card">
+    <div class="empty-icon">◈</div>
+    <h3>No members yet</h3>
+    <p>Download <code>members.xlsx</code>, fill in member details, and upload it — or use the web forms to manage members directly.</p>
+    <div style="display:flex;gap:.75rem;justify-content:center;flex-wrap:wrap;margin-top:1rem;">
+        <a href="{{ url_for('download_excel') }}" class="btn btn-primary">📥 Download Excel</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

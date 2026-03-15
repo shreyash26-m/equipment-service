@@ -1,0 +1,227 @@
+﻿{% extends "base.html" %}
+{% block title %}Leisure Finder - Leisure Finder Portal{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Leisure Finder</h1>
+        <p class="page-sub">Find the best common free slot for your team.</p>
+    </div>
+</div>
+
+<div class="finder-layout">
+
+    <div class="finder-panel glass-card">
+        <h2 class="panel-title">Select Group &amp; Day</h2>
+        <div class="form-group">
+            <label for="groupSelect">Team / Domain</label>
+            <select id="groupSelect">
+                <option value="all">🌐 Entire Team</option>
+                {% for d in domains %}
+                <option value="{{ d }}">{{ d }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="daySelect">Day of Week</label>
+            <select id="daySelect">
+                {% for d in days %}
+                <option value="{{ d }}">{{ d }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button class="btn btn-primary btn-full" id="findBtn">◈ Find Common Slot</button>
+    </div>
+
+
+    <div class="results-panel" id="resultsPanel">
+        <div class="results-placeholder glass-card" id="resultsPlaceholder">
+            <div class="placeholder-icon">◈</div>
+            <p>Select a group and day, then click <strong>Find Common Slot</strong>.</p>
+        </div>
+
+
+        <div id="caseA" style="display:none;">
+            <div class="result-banner success glass-card">
+                <div class="result-banner-icon">✓</div>
+                <div>
+                    <div class="result-label">Common Free Time Found!</div>
+                    <div class="result-sub" id="caseA_group"></div>
+                </div>
+            </div>
+            <div id="caseA_slots" class="slot-list"></div>
+        </div>
+
+
+        <div id="caseB" style="display:none;">
+            <div class="result-banner warning glass-card">
+                <div class="result-banner-icon">◈</div>
+                <div>
+                    <div class="result-label">No full common slot - Best available:</div>
+                    <div class="result-sub" id="caseB_label"></div>
+                </div>
+            </div>
+            <h3 class="section-title" style="margin-top:4px;">🏆 Best Common Slot</h3>
+            <div id="caseB_best" class="slot-list"></div>
+            <h3 class="section-title" style="margin-top:18px;">🔁 Alternate High-Availability Slots</h3>
+            <div id="caseB_alts" class="slot-list"></div>
+        </div>
+
+
+        <div id="caseNone" style="display:none;">
+            <div class="result-banner error glass-card">
+                <div class="result-banner-icon">✕</div>
+                <div>
+                    <div class="result-label" id="caseNone_msg">No common leisure period found.</div>
+                </div>
+            </div>
+        </div>
+
+
+        <div id="resultLoading" style="display:none;" class="loading-state glass-card">
+            <div class="spinner"></div>
+            <p>Analyzing schedules…</p>
+        </div>
+    </div>
+</div>
+
+
+<div class="modal-backdrop" id="memberModal" onclick="closeMemberModal()" style="display:none;">
+    <div class="modal-box wide" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <span id="modalTitle">Available Members</span>
+            <button onclick="closeMemberModal()" class="modal-close">✕</button>
+        </div>
+        <div id="modalMemberList" class="modal-member-list"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const API_URL = "{{ url_for('find_slots') }}";
+
+    document.getElementById('findBtn').addEventListener('click', findSlots);
+
+    async function findSlots() {
+        const group = document.getElementById('groupSelect').value;
+        const day = document.getElementById('daySelect').value;
+
+        hideAll();
+        document.getElementById('resultLoading').style.display = 'flex';
+
+        try {
+            const res = await fetch(API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ group, day })
+            });
+            const data = await res.json();
+            document.getElementById('resultLoading').style.display = 'none';
+            renderResults(data, group, day);
+        } catch (e) {
+            document.getElementById('resultLoading').style.display = 'none';
+            showNone('Network error. Please try again.');
+        }
+    }
+
+    function hideAll() {
+        ['resultsPlaceholder', 'caseA', 'caseB', 'caseNone', 'resultLoading'].forEach(id => {
+            document.getElementById(id).style.display = 'none';
+        });
+    }
+
+    function renderResults(data, group, day) {
+        const groupLabel = group === 'all' ? 'Entire Team' : group;
+
+        if (data.case === 'A') {
+            document.getElementById('caseA_group').textContent =
+                `${groupLabel} - ${day} - ${data.total_members} members`;
+            const container = document.getElementById('caseA_slots');
+            container.innerHTML = '';
+            data.common_slots.forEach(slot => {
+                const members = data.slot_details[slot];
+                container.appendChild(makeSlotCard(slot, members.length, data.total_members, members, true));
+            });
+            document.getElementById('caseA').style.display = 'block';
+
+        } else if (data.case === 'B') {
+            document.getElementById('caseB_label').textContent =
+                `Maximum available: ${data.best_count} of ${data.total_members} members free at ${data.best_slot} - ${day}`;
+            const bestContainer = document.getElementById('caseB_best');
+            const altContainer = document.getElementById('caseB_alts');
+            bestContainer.innerHTML = '';
+            altContainer.innerHTML = '';
+            data.top_slots.forEach((item, i) => {
+                const card = makeSlotCard(item.slot, item.count, data.total_members, item.members, i === 0, i > 0);
+                if (i === 0) bestContainer.appendChild(card);
+                else altContainer.appendChild(card);
+            });
+            document.getElementById('caseB').style.display = 'block';
+
+        } else if (data.case === 'none') {
+            showNone(data.message || 'No members are free on this day.');
+        } else if (data.case === 'no_members') {
+            showNone(data.message || 'No members found in this group.');
+        }
+    }
+
+    function makeSlotCard(slot, count, total, members, isBest, isAlt) {
+        const div = document.createElement('div');
+        div.className = `slot-card glass-card ${isBest ? 'best' : ''} ${isAlt ? 'alt' : ''}`;
+
+        const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+
+        let badge = '';
+        if (isBest) badge = '<span class="slot-badge">🏆 Best Slot</span>';
+        else if (isAlt) badge = '<span class="slot-badge alt-badge">🔁 Alternate</span>';
+
+        div.innerHTML = `
+    <div class="slot-card-top">
+      <div class="slot-time">${slot}</div>
+      ${badge}
+    </div>
+    <div class="slot-count">
+      <span class="slot-free-label">${count} of ${total} free</span>
+    </div>
+    <div class="slot-bar-wrap">
+      <div class="slot-bar" style="width:${pct}%"></div>
+    </div>
+    <div class="slot-footer">
+      <span class="slot-pct">${pct}% availability</span>
+      <button class="members-btn" onclick='openModal(${JSON.stringify(members)}, "${slot}")'>
+        👥 Members <span class="members-badge">${count}</span>
+      </button>
+    </div>
+  `;
+        return div;
+    }
+
+    function showNone(msg) {
+        document.getElementById('caseNone_msg').textContent = msg;
+        document.getElementById('caseNone').style.display = 'block';
+    }
+
+    function openModal(members, slot) {
+        document.getElementById('modalTitle').textContent = `Free members at ${slot}`;
+        const list = document.getElementById('modalMemberList');
+        list.innerHTML = '';
+        members.forEach(m => {
+            const row = document.createElement('div');
+            row.className = 'modal-member-row';
+            row.innerHTML = `
+      <div class="modal-avatar">${m.name[0].toUpperCase()}</div>
+      <div>
+        <div class="modal-name">${m.name}</div>
+        <div class="modal-domain">${m.domain}</div>
+      </div>
+    `;
+            list.appendChild(row);
+        });
+        document.getElementById('memberModal').style.display = 'flex';
+    }
+
+    function closeMemberModal() {
+        document.getElementById('memberModal').style.display = 'none';
+    }
+</script>
+{% endblock %}

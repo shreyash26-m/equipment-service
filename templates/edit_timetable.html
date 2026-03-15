@@ -1,0 +1,155 @@
+﻿{% extends "base.html" %}
+{% block title %}Edit Timetable - {{ member.name }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Timetable Editor</h1>
+        <p class="page-sub">
+            <span class="tag tag-domain">{{ member.domain }}</span>
+            <strong>{{ member.name }}</strong> - {{ member.reg_no }}
+        </p>
+    </div>
+    <div class="header-actions">
+        {% if member.timetable_image %}
+        <button class="btn btn-outline" onclick="document.getElementById('imgModal').style.display='flex'">View
+            Upload</button>
+        {% endif %}
+        <a href="{{ url_for('members') }}" class="btn btn-ghost">← Members</a>
+    </div>
+</div>
+
+<div class="tt-legend glass-card">
+    <div class="legend-wrap">
+        <div class="legend-item"><span class="legend-dot free"></span> Free - Click to mark Occupied</div>
+        <div class="legend-item"><span class="legend-dot busy"></span> Occupied - Click to mark Free</div>
+    </div>
+    <div class="legend-actions">
+        <button class="btn btn-sm btn-ghost" id="markAllFree">All Free</button>
+        <button class="btn btn-sm btn-ghost" id="markAllBusy">All Occupied</button>
+        <button class="btn btn-primary" id="saveTimetableBtn">✓ Save Timetable</button>
+    </div>
+</div>
+
+<div class="tt-scroll-wrap">
+    <div class="tt-grid-container glass-card">
+        <table class="tt-table" id="ttTable">
+            <thead>
+                <tr>
+                    <th class="slot-header">Time Slot</th>
+                    {% for day in days %}
+                    <th>{{ day[:3] }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for slot in slots %}
+                <tr>
+                    <td class="slot-label">{{ slot }}</td>
+                    {% for day in days %}
+                    {% set status = timetable.get(day, {}).get(slot, 'Free') %}
+                    <td class="tt-cell {{ 'free' if status=='Free' else 'busy' }}" data-day="{{ day }}"
+                        data-slot="{{ slot }}" data-status="{{ status }}">
+                        <span class="cell-label">{{ 'Occupied' if status != 'Free' else 'Free' }}</span>
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="saveStatus" class="save-status" style="display:none;"></div>
+
+{% if member.timetable_image %}
+<div class="modal-backdrop" id="imgModal" onclick="this.style.display='none'" style="display:none;">
+    <div class="modal-box" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <span>Uploaded Timetable Image</span>
+            <button onclick="document.getElementById('imgModal').style.display='none'" class="modal-close">✕</button>
+        </div>
+        <img src="{{ url_for('static', filename='uploads/' + member.timetable_image) }}" alt="Timetable"
+            class="modal-img" />
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const MEMBER_ID = {{ member.id }};
+    const SAVE_URL = "{{ url_for('save_timetable', member_id=member.id) }}";
+
+    // Toggle cell on click
+    document.querySelectorAll('.tt-cell').forEach(cell => {
+        cell.addEventListener('click', () => {
+            const cur = cell.dataset.status;
+            const next = cur === 'Free' ? 'Occupied' : 'Free';
+            cell.dataset.status = next;
+            cell.className = `tt-cell ${next.toLowerCase()}`;
+            cell.querySelector('.cell-label').textContent = next;
+        });
+    });
+
+    // Mark all free
+    document.getElementById('markAllFree').addEventListener('click', () => {
+        document.querySelectorAll('.tt-cell').forEach(c => {
+            c.dataset.status = 'Free'; c.className = 'tt-cell free';
+            c.querySelector('.cell-label').textContent = 'Free';
+        });
+    });
+
+    // Mark all busy
+    document.getElementById('markAllBusy').addEventListener('click', () => {
+        document.querySelectorAll('.tt-cell').forEach(c => {
+            c.dataset.status = 'Occupied'; c.className = 'tt-cell busy';
+            c.querySelector('.cell-label').textContent = 'Occupied';
+        });
+    });
+
+    // Build and save timetable
+    document.getElementById('saveTimetableBtn').addEventListener('click', async () => {
+        const timetable = {};
+        document.querySelectorAll('.tt-cell').forEach(c => {
+            const day = c.dataset.day;
+            const slot = c.dataset.slot;
+            if (!timetable[day]) timetable[day] = {};
+            timetable[day][slot] = c.dataset.status;
+        });
+
+        const btn = document.getElementById('saveTimetableBtn');
+        const status = document.getElementById('saveStatus');
+        btn.disabled = true;
+        btn.textContent = 'Saving…';
+
+        try {
+            const res = await fetch(SAVE_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ timetable })
+            });
+            const data = await res.json();
+            if (data.success) {
+                // Flash is set in session server-side; navigate to Members to display it
+                window.location.href = data.redirect;
+            } else {
+                showStatus('Error: ' + (data.error || 'Unknown error'), 'error');
+                btn.disabled = false;
+                btn.textContent = '✓ Save Timetable';
+            }
+        } catch (e) {
+            showStatus('Network error. Please try again.', 'error');
+            btn.disabled = false;
+            btn.textContent = '✓ Save Timetable';
+        }
+    });
+
+    function showStatus(msg, type) {
+        const el = document.getElementById('saveStatus');
+        el.textContent = msg;
+        el.className = `save-status ${type}`;
+        el.style.display = 'block';
+        setTimeout(() => { el.style.display = 'none'; }, 4000);
+    }
+</script>
+{% endblock %}

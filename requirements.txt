@@ -1,0 +1,11 @@
+flask
+flask-sqlalchemy
+sqlalchemy
+pg8000
+werkzeug
+openpyxl
+requests
+gunicorn
+pytesseract
+Pillow
+numpy

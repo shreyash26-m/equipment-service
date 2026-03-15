@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Leisure Finder Portal{% endblock %}
+{% block content %}
+
+<div class="page-header dash-header">
+    <div class="dash-header-left">
+        <img src="{{ url_for('static', filename='mdc_logo.svg') }}" alt="MDC Logo" class="dash-logo" />
+        <div>
+            <h1 class="page-title">Dashboard</h1>
+            <p class="page-sub">Overview of your team across all domains.</p>
+        </div>
+        <div class="total-members-pill">
+            <span class="total-members-count">{{ total }}</span>
+            <span class="total-members-label">Total Members</span>
+        </div>
+    </div>
+</div>
+
+<div class="stats-grid">
+    {% for domain, count in domain_stats.items() %}
+    <div class="stat-card glass-card" style="position:relative;" data-accent="{{ loop.index }}">
+        <div class="stat-dot" data-accent-dot="{{ loop.index }}"></div>
+        <div class="stat-value">{{ count }}</div>
+        <div class="stat-label">{{ domain }}</div>
+        <div class="stat-bar-wrap">
+            {% if total > 0 %}
+            <div class="stat-bar" data-accent-bar="{{ loop.index }}" data-width="{{ (count/total*100)|int }}"></div>
+            {% else %}
+            <div class="stat-bar" style="width: 0%"></div>
+            {% endif %}
+        </div>
+        <div class="domain-tooltip">
+            <div class="domain-tooltip-title">{{ domain }}</div>
+            {% set dm = domain_members[domain] %}
+            {% if dm %}
+            {% for person in dm %}
+            <div class="domain-tooltip-row">
+                <span class="domain-tooltip-name">{{ person.name }}</span>
+                <span class="domain-tooltip-pos">{{ person.position }}</span>
+            </div>
+            {% endfor %}
+            {% else %}
+            <div class="domain-tooltip-empty">No members yet</div>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="quick-actions">
+    <a href="{{ url_for('download_excel') }}" class="btn btn-outline" title="Download members.xlsx">📥 Download Excel</a>
+    <a href="https://drive.google.com/drive/folders/1ptwgjydR3C6N-EO1Ja7pba4_FlXQm_qV?usp=drive_link" target="_blank" class="btn btn-outline" title="Upload timetable images here">🖼 Upload Timetables</a>
+    <a href="{{ url_for('finder') }}" class="btn btn-outline">◈ Find Leisure Slot</a>
+</div>
+
+
+<div class="dash-members-section">
+    <h2 class="dash-section-title">Registered Members</h2>
+    {% if members %}
+    <div class="dash-table-wrap glass-card">
+        <table class="dash-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Name</th>
+                    <th>Domain</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in members %}
+                <tr>
+                    <td class="dash-idx">{{ loop.index }}</td>
+                    <td>
+                        <div class="dash-member-name">{{ m.name }}</div>
+                        <div class="dash-member-reg">{{ m.reg_no }}</div>
+                    </td>
+                    <td><span class="tag tag-domain">{{ m.domain }}</span></td>
+                    <td class="dash-contact">{{ m.phone }}</td>
+                    <td class="dash-contact">{{ m.email }}</td>
+                    <td>
+                        <a href="{{ url_for('edit_member', member_id=m.id) }}" class="btn btn-sm btn-outline"
+                            title="Edit">✎</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="glass-card" style="padding:28px;text-align:center;color:var(--text-2);">
+        No members registered yet.
+        <a href="{{ url_for('download_excel') }}" style="color:var(--purple);margin-left:6px;">Download Excel to add members →</a>
+    </div>
+    {% endif %}
+</div>
+
+<style>
+    .stat-card {
+        position: relative;
+        overflow: visible !important;
+        cursor: default;
+    }
+
+    .domain-tooltip {
+        display: none;
+    }
+
+    /* hidden; JS panel takes over */
+
+    #domainPanel {
+        position: fixed;
+        z-index: 9999;
+        min-width: 210px;
+        max-width: 270px;
+        background: #1a2340;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 12px;
+        padding: 14px 16px;
+        box-shadow: 0 10px 32px rgba(0, 0, 0, 0.5);
+        pointer-events: none;
+        opacity: 0;
+        transform: scale(0.95);
+        transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+
+    #domainPanel.visible {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    #domainPanel .dp-title {
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: var(--text-2, #8fa4c8);
+        margin-bottom: 8px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    }
+
+    #domainPanel .dp-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 0;
+    }
+
+    #domainPanel .dp-name {
+        font-size: 0.84rem;
+        color: #e8edf8;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    #domainPanel .dp-pos {
+        font-size: 0.74rem;
+        color: var(--text-2, #8fa4c8);
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    #domainPanel .dp-empty {
+        font-size: 0.82rem;
+        color: var(--text-2, #8fa4c8);
+        font-style: italic;
+    }
+</style>
+
+<!-- Shared floating panel -->
+<div id="domainPanel"></div>
+
+<script type="application/json" id="domainDataJson">{{ domain_members | tojson }}</script>
+
+<script>
+    const panel = document.getElementById('domainPanel');
+    const MARGIN = 12;
+
+    const domainData = JSON.parse(document.getElementById('domainDataJson').textContent);
+
+    // Apply accent colours from data attributes (avoids Jinja2 inside style="")
+    document.querySelectorAll('[data-accent-dot]').forEach(el => {
+        el.style.background = 'var(--accent-' + el.dataset.accentDot + ')';
+    });
+    document.querySelectorAll('[data-accent-bar]').forEach(el => {
+        const w = el.dataset.width || 0;
+        el.style.width = w + '%';
+        el.style.background = 'var(--accent-' + el.dataset.accentBar + ')';
+    });
+
+    document.querySelectorAll('.stat-card').forEach(card => {
+        const label = card.querySelector('.stat-label');
+        if (!label) return;
+        const domain = label.textContent.trim();
+        const members = domainData[domain] || [];
+
+        card.addEventListener('mouseenter', () => {
+            // Build panel HTML
+            let html = `<div class="dp-title">${domain}</div>`;
+            if (members.length) {
+                members.forEach(m => {
+                    html += `<div class="dp-row">
+                        <span class="dp-name">${m.name}</span>
+                        <span class="dp-pos">${m.position}</span>
+                    </div>`;
+                });
+            } else {
+                html += `<div class="dp-empty">No members yet</div>`;
+            }
+            panel.innerHTML = html;
+            panel.style.display = 'block';
+
+            // Position smartly near the card
+            const rect = card.getBoundingClientRect();
+            const pw = panel.offsetWidth || 240;
+            const ph = panel.offsetHeight || 120;
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+
+            // Prefer appearing to the right of the card
+            let left = rect.right + MARGIN;
+            let top = rect.top;
+
+            // Flip left if no room on right
+            if (left + pw > vw - MARGIN) left = rect.left - pw - MARGIN;
+            // Clamp to viewport
+            if (left < MARGIN) left = MARGIN;
+            // Vertical: prefer aligning top with card, clamp bottom
+            if (top + ph > vh - MARGIN) top = vh - ph - MARGIN;
+            if (top < MARGIN) top = MARGIN;
+
+            panel.style.left = left + 'px';
+            panel.style.top = top + 'px';
+            panel.classList.add('visible');
+        });
+
+        card.addEventListener('mouseleave', () => {
+            panel.classList.remove('visible');
+            panel.style.display = 'none';
+        });
+    });
+</script>
+
+
+{% endblock %}
